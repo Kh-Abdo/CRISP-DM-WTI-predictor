@@ -64,7 +64,7 @@ def update(path=DATA_FILE, save=True):
     if save:
         try:
             os.makedirs(os.path.dirname(path), exist_ok=True)
-            combined.to_csv(path, float_format="%.6f")
+            combined.to_csv(path, float_format="%.6f", lineterminator="\n")
         except OSError:
             pass                      # read-only disk: the data is still returned
     return combined

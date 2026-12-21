@@ -1,12 +1,23 @@
 # WTI Crude Oil - Next-Day Predictor (Streamlit)
 
 Live dashboard: XGBoost / LSTM forecast of the next-day WTI log return.
+App: https://crisp-dm-wti-predictor.streamlit.app/
 
 - Entry point: `app.py`
-- Models: `models/`
-- Trained with Python 3.13.15 - select the same minor version in Streamlit Cloud (Advanced settings).
+- Models: `models/`. The LSTM runs in plain NumPy (`lstm_numpy.py`, weights in `models/lstm_weights.npz`),
+  so the app does not install TensorFlow and starts much faster. `models/lstm_model.keras` is kept as the original.
+- Data: `data/market.csv` holds every trading day since 2000. `data_store.py` downloads only the days after
+  the last stored date, cleans them and appends them.
 - Research only. Not financial advice.
 
-## XGBoost model, retrained December 2026
+## Automatic jobs (GitHub Actions)
 
-The first `models/xgboost_model.pkl` could not be loaded, and its trees had no splits (it predicted the same value every day). It was retrained with `train_xgboost.py`: same 16 features and scaler as the app, 20 years of data, walk-forward validation with early stopping. Walk-forward average: about 51% directional accuracy, R² close to 0.
+- `update-data.yml`: Monday to Friday at 22:30 UTC, adds the newest days to `data/market.csv` and commits it.
+- `keep-awake.yml`: every 8 hours, opens the app (and clicks "wake up" if needed) so it rarely sleeps.
+
+Both can be started by hand from the repository's **Actions** tab.
+
+## If you retrain the LSTM
+
+Save the new `models/lstm_model.keras`, then run `python lstm_numpy.py export` (needs `h5py`)
+to refresh `models/lstm_weights.npz`.

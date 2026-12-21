@@ -1,6 +1,5 @@
 
 import streamlit as st
-import yfinance as yf
 import pandas as pd
 import numpy as np
 import joblib, json, math
@@ -26,8 +25,9 @@ def load_artifacts():
     art["xgb_scaler"] = joblib.load(f"{MODELS_DIR}/feature_scaler.pkl")
     art["lstm"], art["lstm_error"] = None, None
     try:
-        from tensorflow.keras.models import load_model
-        art["lstm"]          = load_model(f"{MODELS_DIR}/lstm_model.keras", compile=False)
+        # Plain-NumPy copy of models/lstm_model.keras: same weights, no TensorFlow needed.
+        from lstm_numpy import NumpyLSTM
+        art["lstm"]          = NumpyLSTM(f"{MODELS_DIR}/lstm_weights.npz")
         art["lstm_scaler_X"] = joblib.load(f"{MODELS_DIR}/lstm_scaler_X.pkl")
         art["lstm_scaler_y"] = joblib.load(f"{MODELS_DIR}/lstm_scaler_y.pkl")
     except Exception as e:
@@ -71,22 +71,16 @@ st.caption(f"CRISP-DM Project | Primary model: {MODEL_NAME} | Macro drivers + te
 st.markdown("---")
 
 # ── Live data ────────────────────────────────────────────────
-@st.cache_data(ttl=3600)
+# The full history is stored in data/market.csv (updated every weekday by a GitHub Action).
+# Here we only download the days after the last stored date, then keep the result for 1 hour.
+@st.cache_data(ttl=3600, show_spinner=False)
 def fetch_data():
-    tickers = ["CL=F", "DX-Y.NYB", "^GSPC", "GC=F", "^VIX"]
-    raw = yf.download(tickers, period="2y", interval="1d", auto_adjust=True)
-    df = pd.DataFrame()
-    for col in ["Open", "High", "Low", "Close", "Volume"]:
-        df[f"WTI_{col}"] = raw[col]["CL=F"]
-    df["DXY_Close"]   = raw["Close"]["DX-Y.NYB"]
-    df["SP500_Close"] = raw["Close"]["^GSPC"]
-    df["Gold_Close"]  = raw["Close"]["GC=F"]
-    df["VIX_Close"]   = raw["Close"]["^VIX"]
-    df.replace([float("inf"), float("-inf")], float("nan"), inplace=True)
-    return df.ffill().dropna()
+    import data_store
+    return data_store.update()
 
-with st.spinner("Fetching live market data..."):
+with st.spinner("Loading market data..."):
     df = fetch_data()
+st.sidebar.caption(f"Data: {len(df):,} trading days, {df.index.min():%Y} to {df.index.max():%d %b %Y}")
 
 # ── Feature engineering ──────────────────────────────────────
 def engineer_features(df):
@@ -119,7 +113,11 @@ def engineer_features(df):
             lambda x: float("nan") if x <= 0 else math.log(x))
     return d.dropna()
 
-df_fe     = engineer_features(df)
+@st.cache_data(ttl=3600, show_spinner=False)
+def build_features(df):            # cached, so moving a slider does not recompute 20+ years of features
+    return engineer_features(df)
+
+df_fe     = build_features(df)
 feat_hist = df_fe[FEATURES]          # raw (unscaled) feature history, most recent row last
 
 # ── Model-aware prediction ───────────────────────────────────

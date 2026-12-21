@@ -1,0 +1,28 @@
+# Opens the Streamlit app every 8 hours so it does not fall asleep (free apps sleep after ~12 h
+# with no visitors). If it is already asleep, it clicks the wake-up button.
+name: Keep app awake
+
+on:
+  schedule:
+    - cron: "0 */8 * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install a headless browser
+        run: |
+          pip install playwright==1.49.1
+          python -m playwright install --with-deps chromium
+
+      - name: Visit the app
+        run: python keep_awake.py
+        env:
+          APP_URL: https://crisp-dm-wti-predictor.streamlit.app/

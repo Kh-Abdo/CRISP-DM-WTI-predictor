@@ -2,6 +2,7 @@
 
 Live dashboard: XGBoost / LSTM forecast of the next-day WTI log return.
 App: https://crisp-dm-wti-predictor.streamlit.app/
+Project page: https://kh-abdo.github.io/CRISP-DM-WTI-predictor/ (source in `docs/`, served by GitHub Pages)
 
 - Entry point: `app.py`
 - Models: `models/`. The LSTM runs in plain NumPy (`lstm_numpy.py`, weights in `models/lstm_weights.npz`),

@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WTI Crude Oil — Next-Day Forecast</title>
+  <meta name="description" content="A CRISP-DM machine learning project that forecasts the next-day log return of WTI crude oil with LSTM, XGBoost, SVR and ARIMAX.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3C16 3 6 15 6 21a10 10 0 0 0 20 0C26 15 16 3 16 3z' fill='%23d97706'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- ============ NAV ============ -->
+  <header class="nav">
+    <div class="container nav__inner">
+      <a href="#top" class="brand">
+        <svg class="brand__drop" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3C16 3 6 15 6 21a10 10 0 0 0 20 0C26 15 16 3 16 3z"/></svg>
+        WTI Forecast
+      </a>
+      <nav class="nav__links" aria-label="Sections">
+        <a href="#data">Data</a>
+        <a href="#method">Method</a>
+        <a href="#results">Results</a>
+      </nav>
+      <!-- Replace the href below with your Streamlit app URL -->
+      <a class="btn btn--small" href="https://crisp-dm-wti-predictor.streamlit.app/" target="_blank" rel="noopener">Live predictor</a>
+    </div>
+  </header>
+
+  <main id="top">
+
+    <!-- ============ HERO ============ -->
+    <section class="hero">
+      <div class="container hero__grid">
+        <div>
+          <p class="eyebrow">Machine learning · CRISP-DM · Master IFPIA</p>
+          <h1>Forecasting tomorrow's <span class="accent">WTI crude oil</span> move</h1>
+          <p class="lead">
+            Four models (LSTM, XGBoost, SVR and ARIMAX) predict the next-day log return of WTI crude,
+            using oil technicals and four macro drivers. Each model is tested walk-forward, so it is
+            only ever scored on days it has not seen.
+          </p>
+          <div class="hero__cta">
+            <a class="btn" href="https://crisp-dm-wti-predictor.streamlit.app/" target="_blank" rel="noopener">Open the live predictor →</a>
+            <a class="btn btn--ghost" href="#results">See the results</a>
+          </div>
+        </div>
+
+        <div class="hero__card" aria-hidden="true">
+          <div class="hero__card-head">
+            <span>CL=F · daily</span>
+            <span class="pill">LSTM · winner</span>
+          </div>
+          <svg class="spark" viewBox="0 0 300 120" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="fill" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0" stop-color="#d97706" stop-opacity=".28"/>
+                <stop offset="1" stop-color="#d97706" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <path class="spark__area" d="M0 78 L20 70 L40 74 L60 58 L80 64 L100 48 L120 55 L140 40 L160 52 L180 46 L200 60 L220 50 L240 36 L260 44 L280 30 L280 120 L0 120 Z"/>
+            <path class="spark__line" d="M0 78 L20 70 L40 74 L60 58 L80 64 L100 48 L120 55 L140 40 L160 52 L180 46 L200 60 L220 50 L240 36 L260 44 L280 30"/>
+            <path class="spark__next" d="M280 30 L300 22"/>
+            <circle class="spark__dot" cx="300" cy="22" r="4"/>
+          </svg>
+          <div class="hero__card-foot">
+            <div><small>Target</small><strong>Next-day log return</strong></div>
+            <div><small>Sequence</small><strong>30 trading days</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="container">
+        <ul class="stats">
+          <li><strong>4</strong><span>models compared</span></li>
+          <li><strong>16</strong><span>input features</span></li>
+          <li><strong>826</strong><span>out-of-sample test days</span></li>
+          <li><strong>5</strong><span>walk-forward folds</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ============ DATA ============ -->
+    <section id="data" class="section">
+      <div class="container">
+        <p class="eyebrow">Data</p>
+        <h2>Five markets, downloaded live</h2>
+        <p class="section__lead">Daily prices come from Yahoo Finance. WTI is the target; the other four are the macro drivers that tend to move oil.</p>
+
+        <div class="cards cards--5">
+          <article class="card card--target">
+            <code>CL=F</code>
+            <h3>WTI Crude Oil</h3>
+            <p>Target asset</p>
+          </article>
+          <article class="card">
+            <code>DX-Y.NYB</code>
+            <h3>US Dollar Index</h3>
+            <p>Oil is priced in dollars</p>
+          </article>
+          <article class="card">
+            <code>^GSPC</code>
+            <h3>S&amp;P 500</h3>
+            <p>Risk appetite</p>
+          </article>
+          <article class="card">
+            <code>GC=F</code>
+            <h3>Gold</h3>
+            <p>Safe haven, inflation</p>
+          </article>
+          <article class="card">
+            <code>^VIX</code>
+            <h3>VIX</h3>
+            <p>Market fear</p>
+          </article>
+        </div>
+
+        <h3 class="sub">The 16 features the models see</h3>
+        <ul class="chips">
+          <li>WTI return</li><li>WTI volume</li><li>DXY return</li><li>S&amp;P 500 return</li>
+          <li>Gold return</li><li>VIX return</li><li>MACD histogram</li><li>ATR 14</li>
+          <li>Distance to Fib 50%</li><li>SMA 10</li><li>SMA 50</li><li>RSI 14</li>
+          <li>Bollinger width</li><li>WTI / Gold ratio</li><li>Return lag 1</li><li>Return lag 2</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ============ METHOD ============ -->
+    <section id="method" class="section section--alt">
+      <div class="container">
+        <p class="eyebrow">Method</p>
+        <h2>Built step by step with CRISP-DM</h2>
+        <p class="section__lead">The project follows the six phases of the CRISP-DM framework, from the business question to a deployed app.</p>
+
+        <ol class="steps">
+          <li>
+            <span class="steps__n">01</span>
+            <h3>Business understanding</h3>
+            <p>Predict the direction and size of tomorrow's WTI move, with a 24-hour horizon.</p>
+          </li>
+          <li>
+            <span class="steps__n">02</span>
+            <h3>Data understanding</h3>
+            <p>Download WTI and four macro series, and study trends, volatility and fat tails.</p>
+          </li>
+          <li>
+            <span class="steps__n">03</span>
+            <h3>Data preparation</h3>
+            <p>Align trading days, clean prices and volume, and engineer 16 technical and macro features.</p>
+          </li>
+          <li>
+            <span class="steps__n">04</span>
+            <h3>Modelling</h3>
+            <p>Train LSTM, XGBoost, SVR and ARIMAX, regularised and leak-free, on stationary log returns.</p>
+          </li>
+          <li>
+            <span class="steps__n">05</span>
+            <h3>Evaluation</h3>
+            <p>Rank every model on MAE, RMSE, R², hit ratio and Sharpe. The lowest rank-sum wins.</p>
+          </li>
+          <li>
+            <span class="steps__n">06</span>
+            <h3>Deployment</h3>
+            <p>A Streamlit dashboard with live data, both models, and a what-if scenario tool.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ============ RESULTS ============ -->
+    <section id="results" class="section">
+      <div class="container">
+        <p class="eyebrow">Results</p>
+        <h2>How the models scored</h2>
+        <p class="section__lead">Last walk-forward fold: 826 trading days, 13 July 2023 to 16 October 2026. Lower MAE and RMSE are better; higher hit ratio and Sharpe are better.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Model</th>
+                <th scope="col">MAE</th>
+                <th scope="col">RMSE</th>
+                <th scope="col">R²</th>
+                <th scope="col">Hit ratio</th>
+                <th scope="col">Sharpe</th>
+                <th scope="col">Max drawdown</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="is-winner">
+                <th scope="row">LSTM <span class="pill">winner</span></th>
+                <td>0.0181</td><td>0.0254</td><td>−0.007</td><td>51.1%</td><td>0.18</td><td>−46.7%</td>
+              </tr>
+              <tr>
+                <th scope="row">XGBoost</th>
+                <td>0.0185</td><td>0.0260</td><td>−0.000</td><td>50.7%</td><td class="na">n/a</td><td class="na">n/a</td>
+              </tr>
+              <tr>
+                <th scope="row">SVR</th>
+                <td>0.0223</td><td>0.0338</td><td>−0.778</td><td>49.0%</td><td>−0.11</td><td>−52.0%</td>
+              </tr>
+              <tr>
+                <th scope="row">ARIMAX</th>
+                <td class="na">n/a</td><td class="na">n/a</td><td class="na">n/a</td><td class="na">n/a</td><td class="na">n/a</td><td class="na">n/a</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="results__grid">
+          <div class="panel">
+            <h3>Mean absolute error</h3>
+            <p class="muted">Average daily miss, in log return</p>
+            <div class="bars">
+              <div class="bar is-winner"><span>LSTM</span><div class="bar__track"><i style="width:81%"></i></div><b>1.81%</b></div>
+              <div class="bar"><span>XGBoost</span><div class="bar__track"><i style="width:83%"></i></div><b>1.85%</b></div>
+              <div class="bar"><span>SVR</span><div class="bar__track"><i style="width:100%"></i></div><b>2.23%</b></div>
+            </div>
+          </div>
+
+          <div class="panel panel--note">
+            <h3>Reading these numbers honestly</h3>
+            <p>Daily oil returns are close to a random walk, so an R² near zero and a hit ratio just above 50% are what a sound, leak-free test looks like. A model that scores far better on daily returns is usually leaking future data.</p>
+            <p>The LSTM wins on most metrics, so it is the default model in the app. XGBoost is kept as a second opinion, and the app shows whether the two agree on direction.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ CTA ============ -->
+    <section class="section">
+      <div class="container">
+        <div class="cta">
+          <div>
+            <h2>Try the live predictor</h2>
+            <p>See today's forecast, compare LSTM and XGBoost, and test your own what-if scenarios.</p>
+          </div>
+          <a class="btn btn--light" href="https://crisp-dm-wti-predictor.streamlit.app/" target="_blank" rel="noopener">Open the app →</a>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ============ FOOTER ============ -->
+  <footer class="footer">
+    <div class="container footer__inner">
+      <p><strong>Abdelwadoud El Khalfi</strong> · Master IFPIA, FSJES Aïn Sebaâ, Casablanca</p>
+      <p class="muted">For research and education only. This is not financial advice.</p>
+    </div>
+  </footer>
+
+</body>
+</html>

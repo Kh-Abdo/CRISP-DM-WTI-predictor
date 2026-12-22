@@ -1,15 +1,18 @@
-# Opens the Streamlit app every 8 hours so it does not fall asleep (free apps sleep after ~12 h
-# with no visitors). If it is already asleep, it clicks the wake-up button.
+# Opens the Streamlit app every 4 hours so it does not fall asleep. If it is asleep, it clicks the
+# wake-up button, waits until the dashboard has really loaded and stays connected for a minute.
+# A run turns red if the dashboard never loads; its screenshot is saved under the run's Artifacts.
+# Runs at minute 17, not 0: GitHub often delays or drops jobs scheduled on the hour.
 name: Keep app awake
 
 on:
   schedule:
-    - cron: "0 */8 * * *"
+    - cron: "17 */4 * * *"
   workflow_dispatch:
 
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -26,3 +29,13 @@ jobs:
         run: python keep_awake.py
         env:
           APP_URL: https://crisp-dm-wti-predictor.streamlit.app/
+          SCREENSHOT: keep_awake.png
+
+      - name: Save screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keep-awake-screenshot
+          path: keep_awake.png
+          retention-days: 7
+          if-no-files-found: ignore

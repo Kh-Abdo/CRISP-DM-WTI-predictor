@@ -7,7 +7,7 @@ Rows touched by the negative-price artefact of April 2020 are masked for 60 sess
 import numpy as np
 import pandas as pd
 
-FEATURES = [
+BASE_FEATURES = [
     "WTI_Close_Ret", "DXY_Close_Ret", "SP500_Close_Ret", "Gold_Close_Ret", "VIX_Close_Ret",
     "WTI_Ret_Lag1", "WTI_Ret_Lag2",
     "MA_7", "MA_21", "MA_50",
@@ -15,6 +15,14 @@ FEATURES = [
     "BB_Width", "BB_Pct",
     "Vol_7", "ATR_Rel", "Dist_Fib_50", "Volume_Rel",
 ]
+# Oil-specific information (added Dec 2026): oil volatility index, Brent-WTI spread, EIA inventories.
+# OVX and Brent start in 2007; the inventory columns are attached by inventories.attach().
+NEW_FEATURES = [
+    "OVX_Ret", "OVX_Rel", "OVX_VRP",
+    "Spread_Rel", "Spread_Chg",
+    "Inv_Chg", "Inv_Chg_vs_Season", "Inv_Dev_5y", "Inv_Release_Day",
+]
+FEATURES = BASE_FEATURES + NEW_FEATURES
 MASK_SESSIONS = 60          # sessions masked after a price below $1 (April 2020)
 
 
@@ -63,6 +71,20 @@ def build_features(df):
     rl = c.rolling(20).min()
     d["Dist_Fib_50"] = (c - (rh - (rh - rl) * 0.5)) / c
     d["Volume_Rel"] = d["WTI_Volume"] / d["WTI_Volume"].rolling(20, min_periods=10).mean() - 1
+
+    # OVX: daily change, level vs its 60-day average, and implied minus realised volatility (risk premium)
+    if "OVX_Close" in d:
+        ovx = d["OVX_Close"]
+        d["OVX_Ret"] = _log_ret(ovx)
+        d["OVX_Rel"] = ovx / ovx.rolling(60, min_periods=40).mean() - 1
+        d["OVX_VRP"] = ovx / 100 - d["WTI_Close_Ret"].rolling(21).std() * np.sqrt(252)
+    # Brent-WTI spread as a share of the WTI price, and its daily change
+    if "Brent_Close" in d:
+        d["Spread_Rel"] = (d["Brent_Close"] - c) / c
+        d["Spread_Chg"] = d["Spread_Rel"].diff()
+    for col in FEATURES:                      # e.g. no inventory file: the columns exist, empty
+        if col not in d:
+            d[col] = np.nan
 
     d[FEATURES] = d[FEATURES].replace([np.inf, -np.inf], np.nan)
     bad_win = (c < 1.0).astype(float).rolling(MASK_SESSIONS, min_periods=1).max() > 0

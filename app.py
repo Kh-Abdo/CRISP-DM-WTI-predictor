@@ -63,12 +63,15 @@ lookback_days = st.sidebar.slider("Lookback period (days for charts)", 30, 365, 
 st.sidebar.markdown("---")
 st.sidebar.markdown(f"**Model**: {MODEL_NAME}" + (" (Phase 5 winner)" if MODEL_NAME == default_winner else ""))
 st.sidebar.markdown("**Target**: Next-day WTI log return")
-st.sidebar.markdown(f"**Features**: {len(FEATURES)} technical + macro")
+st.sidebar.markdown(f"**Features**: {len(FEATURES)} technical + macro (stationary)")
 if MODEL_NAME == "LSTM":
     st.sidebar.markdown(f"**Sequence length**: {TIME_STEPS} days")
 tw = EVAL.get("test_window")
 if tw:
     st.sidebar.caption(f"Backtest window: {tw['start']} to {tw['end']} ({tw['n']} days)")
+dw = EVAL.get("data")
+if dw:
+    st.sidebar.caption(f"Models trained on {dw['start']} to {dw['end']}")
 
 st.title("🛢️ WTI Crude Oil — Next-Day Price Predictor")
 st.caption(f"CRISP-DM Project | Primary model: {MODEL_NAME} | Macro drivers + technicals")

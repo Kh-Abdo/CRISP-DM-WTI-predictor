@@ -12,22 +12,34 @@ import pandas as pd
 import yfinance as yf
 
 DATA_FILE = "data/market.csv"
-TICKERS   = {"CL=F": "WTI", "DX-Y.NYB": "DXY", "^GSPC": "SP500", "GC=F": "Gold", "^VIX": "VIX"}
+TICKERS   = {"CL=F": "WTI", "DX-Y.NYB": "DXY", "^GSPC": "SP500", "GC=F": "Gold", "^VIX": "VIX",
+             "^OVX": "OVX", "BZ=F": "Brent"}
+CORE = ["WTI_Open", "WTI_High", "WTI_Low", "WTI_Close", "WTI_Volume",
+        "DXY_Close", "SP500_Close", "Gold_Close", "VIX_Close"]
+EXTRA = ["OVX_Close", "Brent_Close"]        # start in 2007: may be missing on older rows
 OVERLAP_DAYS = 10            # re-download the last few days: Yahoo revises them after the close
 
 
 def _download(**kw):
-    raw = yf.download(list(TICKERS), interval="1d", auto_adjust=True, progress=False, **kw)
-    if raw is None or raw.empty:
+    """One request per ticker: a single multi-ticker request over many years returns gappy data."""
+    if "period" in kw:                       # full history
+        kw = {"start": "2000-01-01"}
+    parts = {}
+    for tic in TICKERS:
+        raw = yf.download(tic, interval="1d", auto_adjust=True, progress=False, **kw)
+        if raw is None or raw.empty:
+            continue
+        raw.columns = [c[0] if isinstance(c, tuple) else c for c in raw.columns]
+        raw.index = pd.to_datetime(raw.index).tz_localize(None).normalize()
+        parts[tic] = raw
+    if "CL=F" not in parts:
         return pd.DataFrame()
-    df = pd.DataFrame(index=raw.index)
-    for col in ["Open", "High", "Low", "Close", "Volume"]:
-        df[f"WTI_{col}"] = raw[col]["CL=F"]
-    df["DXY_Close"]   = raw["Close"]["DX-Y.NYB"]
-    df["SP500_Close"] = raw["Close"]["^GSPC"]
-    df["Gold_Close"]  = raw["Close"]["GC=F"]
-    df["VIX_Close"]   = raw["Close"]["^VIX"]
-    df.index = pd.to_datetime(df.index).tz_localize(None).normalize()
+    wti = parts["CL=F"]
+    df = pd.DataFrame({f"WTI_{c}": wti[c] for c in ["Open", "High", "Low", "Close", "Volume"]})
+    for tic, name in TICKERS.items():
+        if tic != "CL=F":
+            df[f"{name}_Close"] = parts[tic]["Close"] if tic in parts else np.nan
+    df = df.reindex(sorted(set(df.index).union(*[p.index for p in parts.values()])))
     df.index.name = "Date"
     return df
 
@@ -58,8 +70,14 @@ def clean(df, now=None):
     df["WTI_Low"]  = ohlc.min(axis=1)
     # Zero volume is a missing value, not a day without trading
     df["WTI_Volume"] = df["WTI_Volume"].mask(df["WTI_Volume"] <= 0)
-    df = df.ffill(limit=FFILL_LIMIT).dropna()
+    df = df.ffill(limit=FFILL_LIMIT).dropna(subset=CORE)
     return df
+
+
+def load_all(path=DATA_FILE):
+    """Stored daily history plus the weekly inventory features (for training)."""
+    import inventories
+    return inventories.attach(clean(load_stored(path)))
 
 
 def load_stored(path=DATA_FILE):
@@ -71,14 +89,14 @@ def load_stored(path=DATA_FILE):
 def update(path=DATA_FILE, save=True):
     """Return the full, cleaned history, downloading only what is missing."""
     stored = load_stored(path)
-    if stored.empty:
-        new = _download(period="max")
+    if stored.empty or any(c not in stored.columns for c in CORE + EXTRA):
+        new = _download(period="max")         # first run, or a new column to fill back in time
     else:
         start = stored.index.max() - pd.Timedelta(days=OVERLAP_DAYS)
         new = _download(start=start.strftime("%Y-%m-%d"))
 
     if new.empty:                     # Yahoo down or no new day: keep what we have
-        return stored
+        return _with_inventories(stored)
 
     # Old rows first, fresh rows last, so a re-downloaded day replaces the stored one.
     combined = clean(pd.concat([stored, new]))
@@ -88,7 +106,15 @@ def update(path=DATA_FILE, save=True):
             combined.to_csv(path, float_format="%.6f", lineterminator="\n")
         except OSError:
             pass                      # read-only disk: the data is still returned
-    return combined
+    return _with_inventories(combined)
+
+
+def _with_inventories(df):
+    try:
+        import inventories
+        return inventories.attach(df)
+    except Exception:                 # e.g. inventories.csv missing: the app still runs without them
+        return df
 
 
 if __name__ == "__main__":

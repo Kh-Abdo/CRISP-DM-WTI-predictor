@@ -77,7 +77,7 @@
         <ul class="stats">
           <li><strong>4</strong><span>models compared</span></li>
           <li><strong>19</strong><span>stationary features</span></li>
-          <li><strong>5,381</strong><span>out-of-sample test days</span></li>
+          <li><strong>3,981</strong><span>out-of-sample test days</span></li>
           <li><strong>5</strong><span>walk-forward folds</span></li>
         </ul>
       </div>
@@ -176,7 +176,7 @@
       <div class="container">
         <p class="eyebrow">Results</p>
         <h2>How the models scored</h2>
-        <p class="section__lead">All five walk-forward folds pooled: 5,381 out-of-sample trading days, 22 March 2005 to 18 December 2026, compared with simple baselines on the same days. Lower MAE and RMSE are better; higher hit ratio and Sharpe are better. Sharpe is before trading costs.</p>
+        <p class="section__lead">All five walk-forward folds pooled: 3,981 out-of-sample trading days, 14 October 2010 to 21 December 2026 (models trained on data from 2007), compared with simple baselines on the same days. Lower MAE and RMSE are better; higher hit ratio and Sharpe are better. Sharpe is before trading costs.</p>
 
         <div class="table-wrap">
           <table>
@@ -194,31 +194,31 @@
             <tbody>
               <tr class="is-winner">
                 <th scope="row">XGBoost <span class="pill">winner</span></th>
-                <td>0.0176</td><td>0.0254</td><td>−0.003</td><td>51.4%</td><td>−0.27</td><td>−97.1%</td>
+                <td>0.0170</td><td>0.0249</td><td>+0.002</td><td>52.3%</td><td>0.42</td><td>−64.8%</td>
               </tr>
               <tr>
                 <th scope="row">LSTM</th>
-                <td>0.0178</td><td>0.0257</td><td>−0.027</td><td>50.7%</td><td>0.20</td><td>−67.1%</td>
+                <td>0.0172</td><td>0.0250</td><td>−0.011</td><td>50.8%</td><td>0.25</td><td>−58.6%</td>
               </tr>
               <tr>
                 <th scope="row">ARIMAX</th>
-                <td>0.0178</td><td>0.0256</td><td>−0.019</td><td>50.9%</td><td>0.38</td><td>−64.7%</td>
+                <td>0.0175</td><td>0.0255</td><td>−0.050</td><td>50.0%</td><td>0.22</td><td>−67.7%</td>
               </tr>
               <tr>
                 <th scope="row">SVR</th>
-                <td>0.0205</td><td>0.0290</td><td>−0.303</td><td>50.9%</td><td>0.19</td><td>−83.4%</td>
+                <td>0.0198</td><td>0.0282</td><td>−0.287</td><td>51.7%</td><td>0.13</td><td>−78.9%</td>
               </tr>
               <tr>
                 <th scope="row">Baseline: predict 0</th>
-                <td>0.0176</td><td>0.0254</td><td>0.000</td><td class="na">n/a</td><td class="na">n/a</td><td class="na">n/a</td>
+                <td>0.0171</td><td>0.0249</td><td>0.000</td><td class="na">n/a</td><td class="na">n/a</td><td class="na">n/a</td>
               </tr>
               <tr>
                 <th scope="row">Baseline: always up</th>
-                <td class="na">n/a</td><td class="na">n/a</td><td class="na">n/a</td><td>51.9%</td><td class="na">n/a</td><td class="na">n/a</td>
+                <td class="na">n/a</td><td class="na">n/a</td><td class="na">n/a</td><td>52.2%</td><td class="na">n/a</td><td class="na">n/a</td>
               </tr>
               <tr>
                 <th scope="row">Baseline: buy and hold</th>
-                <td class="na">n/a</td><td class="na">n/a</td><td class="na">n/a</td><td class="na">n/a</td><td>−0.06</td><td>−89.6%</td>
+                <td class="na">n/a</td><td class="na">n/a</td><td class="na">n/a</td><td class="na">n/a</td><td>−0.14</td><td>−86.8%</td>
               </tr>
             </tbody>
           </table>
@@ -229,18 +229,18 @@
             <h3>Mean absolute error</h3>
             <p class="muted">Average daily miss, in log return</p>
             <div class="bars">
-              <div class="bar is-winner"><span>XGBoost</span><div class="bar__track"><i style="width:86%"></i></div><b>1.76%</b></div>
-              <div class="bar"><span>LSTM</span><div class="bar__track"><i style="width:87%"></i></div><b>1.78%</b></div>
-              <div class="bar"><span>ARIMAX</span><div class="bar__track"><i style="width:87%"></i></div><b>1.78%</b></div>
-              <div class="bar"><span>SVR</span><div class="bar__track"><i style="width:100%"></i></div><b>2.05%</b></div>
-              <div class="bar"><span>Predict 0</span><div class="bar__track"><i style="width:86%"></i></div><b>1.76%</b></div>
+              <div class="bar is-winner"><span>XGBoost</span><div class="bar__track"><i style="width:86%"></i></div><b>1.70%</b></div>
+              <div class="bar"><span>LSTM</span><div class="bar__track"><i style="width:87%"></i></div><b>1.72%</b></div>
+              <div class="bar"><span>ARIMAX</span><div class="bar__track"><i style="width:88%"></i></div><b>1.75%</b></div>
+              <div class="bar"><span>SVR</span><div class="bar__track"><i style="width:100%"></i></div><b>1.98%</b></div>
+              <div class="bar"><span>Predict 0</span><div class="bar__track"><i style="width:86%"></i></div><b>1.71%</b></div>
             </div>
           </div>
 
           <div class="panel panel--note">
             <h3>Reading these numbers honestly</h3>
             <p>Daily oil returns are close to a random walk, so an R² near zero and a hit ratio just above 50% are what a sound, leak-free test looks like. A model that scores far better on daily returns is usually leaking future data.</p>
-            <p>No model beats simply predicting a return of zero (Diebold–Mariano test), and none beats always guessing "up" on direction. XGBoost wins the head-to-head with the LSTM on most metrics, so it is the default model in the app; the LSTM is kept as a second opinion, and the app shows whether the two agree.</p>
+            <p>XGBoost is the only model with a positive R² and a hit ratio significantly above 50%, and the best Sharpe, so it is the default in the app; the LSTM is kept as a second opinion. Still, no model is significantly better than predicting zero (Diebold–Mariano test) or than always guessing "up". Adding OVX, the Brent–WTI spread and EIA inventories made every model slightly worse, so those features are not used.</p>
           </div>
         </div>
       </div>

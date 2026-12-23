@@ -21,7 +21,7 @@ from sklearn.preprocessing import MinMaxScaler, StandardScaler
 from sklearn.svm import SVR
 
 import data_store
-from features import FEATURES, build_features, target
+from features import BASE_FEATURES, FEATURES as ALL_FEATURES, build_features, target
 
 warnings.filterwarnings("ignore")
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
@@ -32,9 +32,15 @@ CLIP = 5.0                     # LSTM inputs are clipped at +/-5 standard deviat
 np.random.seed(SEED)
 
 # ── Data ─────────────────────────────────────────────────────
-raw = data_store.clean(data_store.load_stored())
+# The deployed models use the 19 v2 features. FEATURE_SET=extended reruns the evaluation with the 9 extra
+# oil-market features (OVX, Brent spread, inventories) on the SAME rows and folds, writes
+# models/eval_metrics_extended.json and saves no model. In Dec 2026 the extra features made every model
+# slightly worse, so they are not deployed.
+FEATURE_SET = os.environ.get("FEATURE_SET", "base")
+raw = data_store.load_all()
 feat = build_features(raw)
-data = feat[FEATURES].join(target(raw)).dropna()
+data = feat[ALL_FEATURES].join(target(raw)).dropna()     # rows where every feature exists (from 2007)
+FEATURES = ALL_FEATURES if FEATURE_SET == "extended" else BASE_FEATURES
 X, y = data[FEATURES], data["Target_Return"]
 dates = X.index
 print(f"Data: {len(X)} rows x {len(FEATURES)} features, {dates.min().date()} to {dates.max().date()}")
@@ -228,6 +234,15 @@ for key, lower in [("mae", True), ("rmse", True), ("r2", False), ("hit", False),
         rank[m] += r
 winner = min(rank, key=lambda m: (rank[m], pooled_m[m]["rmse"]))
 
+if FEATURE_SET == "extended":
+    json.dump({"features": FEATURES, "test_window": {"start": str(common.min().date()),
+               "end": str(common.max().date()), "n": int(len(common))},
+               "pooled": pooled_m, "pooled_significance": pooled_sig, "last_fold": last_m},
+              open(f"{MODELS}/eval_metrics_extended.json", "w"), indent=2)
+    print(pd.DataFrame(pooled_m).T[["mae", "rmse", "r2", "hit", "sharpe", "max_dd"]].to_string(
+        float_format=lambda v: f"{v:.4f}"))
+    raise SystemExit(0)
+
 # ── Final models on ALL data ──────────────────────────────────
 x_scaler = MinMaxScaler().fit(X)
 n_trees = int(np.clip(np.median(xgb_iters) + 1, 50, 1000))
@@ -266,6 +281,18 @@ json.dump({"features": FEATURES,
           open(f"{MODELS}/scalers.json", "w"), indent=2)
 json.dump(FEATURES, open(f"{MODELS}/feature_names.json", "w"))
 
+imp = pd.Series(final_xgb.get_booster().get_score(importance_type="gain"))
+imp.index = [FEATURES[int(k[1:])] if k.startswith("f") and k[1:].isdigit() else k for k in imp.index]
+importance = (imp / imp.sum()).sort_values(ascending=False).round(4).to_dict()
+base_file = f"{MODELS}/eval_metrics_extended.json"
+comparison = None
+if os.path.exists(base_file):
+    b = json.load(open(base_file))
+    if b["test_window"]["n"] == len(common):
+        comparison = {"note": "same rows and folds, 28 features (19 + OVX, Brent spread, inventories)",
+                      "pooled": b["pooled"],
+                      "pooled_significance": b["pooled_significance"], "last_fold": b["last_fold"]}
+
 cv_avg = {m: {k: float(np.mean([metrics(y.loc[s.index].values, s.values)[k] for s in OOS[m]]))
               for k in ("mae", "rmse", "r2", "hit")} for m in OOS}
 ev = {
@@ -280,6 +307,8 @@ ev = {
     "pooled": pooled_m, "pooled_baselines": pooled_base, "pooled_significance": pooled_sig,
     "last_fold": last_m, "last_fold_baselines": last_base, "last_fold_significance": last_sig,
     "cv_avg": cv_avg,
+    "with_extra_oil_features": comparison,
+    "xgboost_feature_importance_gain": importance,
     "final_models": {"xgboost_trees": n_trees, "lstm_epochs": n_epochs,
                      "trained_on": f"{dates.min().date()} to {dates.max().date()}",
                      "arimax_routes": arimax_routes},
@@ -294,4 +323,9 @@ for title, m, b, s in [("POOLED out-of-sample", pooled_m, pooled_base, pooled_si
     print(f"\n== {title} ==")
     print(pd.DataFrame({**m, **b}).T[cols].to_string(float_format=lambda v: f"{v:.4f}"))
     print(pd.DataFrame(s).T.to_string(float_format=lambda v: f"{v:.3f}"))
+print("\nXGBoost gain importance (top 12):", dict(list(importance.items())[:12]))
+if comparison:
+    print("\n== Same rows WITH the extra oil features (pooled) ==")
+    print(pd.DataFrame(comparison["pooled"]).T[["mae", "rmse", "r2", "hit", "sharpe", "max_dd"]].to_string(
+        float_format=lambda v: f"{v:.4f}"))
 print(f"\nWinner: {winner}  (rank-sum {rank})   final XGBoost trees={n_trees}, LSTM epochs={n_epochs}")

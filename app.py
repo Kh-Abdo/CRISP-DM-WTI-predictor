@@ -16,8 +16,17 @@ SELECTABLE = ["LSTM", "XGBoost"]
 COLORS     = {"XGBoost": "steelblue", "LSTM": "darkorange", "SVR": "green", "ARIMAX": "firebrick"}
 
 # ── Artefacts ────────────────────────────────────────────────
+def models_version():
+    """Changes whenever a model file changes, so a push with new models is never served from the old cache."""
+    import hashlib, os
+    h = hashlib.sha1()
+    for f in sorted(os.listdir(MODELS_DIR)):
+        with open(os.path.join(MODELS_DIR, f), "rb") as fh:
+            h.update(f.encode()); h.update(fh.read())
+    return h.hexdigest()
+
 @st.cache_resource
-def load_artifacts():
+def load_artifacts(version):
     art = {}
     with open(f"{MODELS_DIR}/feature_names.json") as f:
         art["features"] = json.load(f)
@@ -36,7 +45,7 @@ def load_artifacts():
         art["lstm"], art["lstm_error"] = None, str(e)
     return art
 
-art        = load_artifacts()
+art        = load_artifacts(models_version())
 FEATURES   = art["features"]
 EVAL       = art["eval"]
 LF         = EVAL.get("pooled", EVAL.get("last_fold", {}))     # pooled walk-forward results (all folds)

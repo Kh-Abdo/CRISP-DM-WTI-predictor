@@ -1,9 +1,9 @@
 """LSTM inference in plain NumPy, so the app does not need TensorFlow.
 
-The trained Keras model (models/lstm_model.keras) is
-    LSTM(64, return_sequences=True) -> Dropout -> LSTM(32) -> Dropout -> Dense(16, tanh) -> Dense(1)
-Dropout does nothing at prediction time. The weights are exported once to models/lstm_weights.npz
-with:  python lstm_numpy.py export
+The v2 network (train_v2.py) is   LSTM(32) -> Dropout -> Dense(16, tanh) -> Dropout -> Dense(1).
+Dropout does nothing at prediction time. train_v2.py writes the weights to models/lstm_weights.npz
+and checks that this code gives the same predictions as Keras.
+Weight files with a second LSTM layer (l2_*) are supported too.
 """
 import numpy as np
 
@@ -20,7 +20,7 @@ def _lstm(x, kernel, recurrent, bias, return_sequences):
     units = recurrent.shape[0]
     h = np.zeros((batch, units), dtype=np.float32)
     c = np.zeros((batch, units), dtype=np.float32)
-    xw = x @ kernel + bias                       # input part for every step at once
+    xw = x @ kernel + bias
     outs = []
     for t in range(steps):
         z = xw[:, t, :] + h @ recurrent
@@ -42,30 +42,9 @@ class NumpyLSTM:
     def predict(self, x, verbose=0):
         w = self.w
         x = np.asarray(x, dtype=np.float32)
-        h = _lstm(x, w["l1_kernel"], w["l1_recurrent"], w["l1_bias"], True)
-        h = _lstm(h, w["l2_kernel"], w["l2_recurrent"], w["l2_bias"], False)
+        two = "l2_kernel" in w
+        h = _lstm(x, w["l1_kernel"], w["l1_recurrent"], w["l1_bias"], return_sequences=two)
+        if two:
+            h = _lstm(h, w["l2_kernel"], w["l2_recurrent"], w["l2_bias"], False)
         h = np.tanh(h @ w["d1_kernel"] + w["d1_bias"])
         return h @ w["d2_kernel"] + w["d2_bias"]
-
-
-def export(keras_path="models/lstm_model.keras", out=WEIGHTS):
-    """Read the weights straight out of the .keras file (a zip holding an HDF5 file)."""
-    import io, zipfile
-    import h5py
-    with zipfile.ZipFile(keras_path) as z:
-        f = h5py.File(io.BytesIO(z.read("model.weights.h5")), "r")
-        g = lambda p: np.array(f[p])
-        np.savez(out,
-                 l1_kernel=g("layers/lstm/cell/vars/0"),   l1_recurrent=g("layers/lstm/cell/vars/1"),
-                 l1_bias=g("layers/lstm/cell/vars/2"),
-                 l2_kernel=g("layers/lstm_1/cell/vars/0"), l2_recurrent=g("layers/lstm_1/cell/vars/1"),
-                 l2_bias=g("layers/lstm_1/cell/vars/2"),
-                 d1_kernel=g("layers/dense/vars/0"),       d1_bias=g("layers/dense/vars/1"),
-                 d2_kernel=g("layers/dense_1/vars/0"),     d2_bias=g("layers/dense_1/vars/1"))
-    print("saved", out)
-
-
-if __name__ == "__main__":
-    import sys
-    if sys.argv[1:] == ["export"]:
-        export()

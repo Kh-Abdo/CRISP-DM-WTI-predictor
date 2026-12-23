@@ -52,7 +52,7 @@
         <div class="hero__card" aria-hidden="true">
           <div class="hero__card-head">
             <span>CL=F · daily</span>
-            <span class="pill">LSTM · winner</span>
+            <span class="pill">XGBoost · winner</span>
           </div>
           <svg class="spark" viewBox="0 0 300 120" preserveAspectRatio="none">
             <defs>
@@ -76,8 +76,8 @@
       <div class="container">
         <ul class="stats">
           <li><strong>4</strong><span>models compared</span></li>
-          <li><strong>16</strong><span>input features</span></li>
-          <li><strong>826</strong><span>out-of-sample test days</span></li>
+          <li><strong>19</strong><span>stationary features</span></li>
+          <li><strong>5,381</strong><span>out-of-sample test days</span></li>
           <li><strong>5</strong><span>walk-forward folds</span></li>
         </ul>
       </div>
@@ -118,12 +118,13 @@
           </article>
         </div>
 
-        <h3 class="sub">The 16 features the models see</h3>
+        <h3 class="sub">The 19 features the models see</h3>
         <ul class="chips">
-          <li>WTI return</li><li>WTI volume</li><li>DXY return</li><li>S&amp;P 500 return</li>
-          <li>Gold return</li><li>VIX return</li><li>MACD histogram</li><li>ATR 14</li>
-          <li>Distance to Fib 50%</li><li>SMA 10</li><li>SMA 50</li><li>RSI 14</li>
-          <li>Bollinger width</li><li>WTI / Gold ratio</li><li>Return lag 1</li><li>Return lag 2</li>
+          <li>WTI return</li><li>DXY return</li><li>S&amp;P 500 return</li><li>Gold return</li>
+          <li>VIX return</li><li>Return lag 1</li><li>Return lag 2</li><li>Distance to MA 7</li>
+          <li>Distance to MA 21</li><li>Distance to MA 50</li><li>RSI 14</li><li>MACD</li>
+          <li>MACD histogram</li><li>Bollinger width</li><li>Bollinger %B</li><li>7-day volatility</li>
+          <li>ATR as % of price</li><li>Distance to Fib 50%</li><li>Volume vs 20-day average</li>
         </ul>
       </div>
     </section>
@@ -175,7 +176,7 @@
       <div class="container">
         <p class="eyebrow">Results</p>
         <h2>How the models scored</h2>
-        <p class="section__lead">Last walk-forward fold: 826 trading days, 13 July 2023 to 16 October 2026. Lower MAE and RMSE are better; higher hit ratio and Sharpe are better.</p>
+        <p class="section__lead">All five walk-forward folds pooled: 5,381 out-of-sample trading days, 22 March 2005 to 18 December 2026, compared with simple baselines on the same days. Lower MAE and RMSE are better; higher hit ratio and Sharpe are better. Sharpe is before trading costs.</p>
 
         <div class="table-wrap">
           <table>
@@ -192,20 +193,32 @@
             </thead>
             <tbody>
               <tr class="is-winner">
-                <th scope="row">LSTM <span class="pill">winner</span></th>
-                <td>0.0181</td><td>0.0254</td><td>−0.007</td><td>51.1%</td><td>0.18</td><td>−46.7%</td>
+                <th scope="row">XGBoost <span class="pill">winner</span></th>
+                <td>0.0176</td><td>0.0254</td><td>−0.003</td><td>51.4%</td><td>−0.27</td><td>−97.1%</td>
               </tr>
               <tr>
-                <th scope="row">XGBoost</th>
-                <td>0.0185</td><td>0.0260</td><td>−0.000</td><td>50.7%</td><td class="na">n/a</td><td class="na">n/a</td>
-              </tr>
-              <tr>
-                <th scope="row">SVR</th>
-                <td>0.0223</td><td>0.0338</td><td>−0.778</td><td>49.0%</td><td>−0.11</td><td>−52.0%</td>
+                <th scope="row">LSTM</th>
+                <td>0.0178</td><td>0.0257</td><td>−0.027</td><td>50.7%</td><td>0.20</td><td>−67.1%</td>
               </tr>
               <tr>
                 <th scope="row">ARIMAX</th>
-                <td class="na">n/a</td><td class="na">n/a</td><td class="na">n/a</td><td class="na">n/a</td><td class="na">n/a</td><td class="na">n/a</td>
+                <td>0.0178</td><td>0.0256</td><td>−0.019</td><td>50.9%</td><td>0.38</td><td>−64.7%</td>
+              </tr>
+              <tr>
+                <th scope="row">SVR</th>
+                <td>0.0205</td><td>0.0290</td><td>−0.303</td><td>50.9%</td><td>0.19</td><td>−83.4%</td>
+              </tr>
+              <tr>
+                <th scope="row">Baseline: predict 0</th>
+                <td>0.0176</td><td>0.0254</td><td>0.000</td><td class="na">n/a</td><td class="na">n/a</td><td class="na">n/a</td>
+              </tr>
+              <tr>
+                <th scope="row">Baseline: always up</th>
+                <td class="na">n/a</td><td class="na">n/a</td><td class="na">n/a</td><td>51.9%</td><td class="na">n/a</td><td class="na">n/a</td>
+              </tr>
+              <tr>
+                <th scope="row">Baseline: buy and hold</th>
+                <td class="na">n/a</td><td class="na">n/a</td><td class="na">n/a</td><td class="na">n/a</td><td>−0.06</td><td>−89.6%</td>
               </tr>
             </tbody>
           </table>
@@ -216,16 +229,18 @@
             <h3>Mean absolute error</h3>
             <p class="muted">Average daily miss, in log return</p>
             <div class="bars">
-              <div class="bar is-winner"><span>LSTM</span><div class="bar__track"><i style="width:81%"></i></div><b>1.81%</b></div>
-              <div class="bar"><span>XGBoost</span><div class="bar__track"><i style="width:83%"></i></div><b>1.85%</b></div>
-              <div class="bar"><span>SVR</span><div class="bar__track"><i style="width:100%"></i></div><b>2.23%</b></div>
+              <div class="bar is-winner"><span>XGBoost</span><div class="bar__track"><i style="width:86%"></i></div><b>1.76%</b></div>
+              <div class="bar"><span>LSTM</span><div class="bar__track"><i style="width:87%"></i></div><b>1.78%</b></div>
+              <div class="bar"><span>ARIMAX</span><div class="bar__track"><i style="width:87%"></i></div><b>1.78%</b></div>
+              <div class="bar"><span>SVR</span><div class="bar__track"><i style="width:100%"></i></div><b>2.05%</b></div>
+              <div class="bar"><span>Predict 0</span><div class="bar__track"><i style="width:86%"></i></div><b>1.76%</b></div>
             </div>
           </div>
 
           <div class="panel panel--note">
             <h3>Reading these numbers honestly</h3>
             <p>Daily oil returns are close to a random walk, so an R² near zero and a hit ratio just above 50% are what a sound, leak-free test looks like. A model that scores far better on daily returns is usually leaking future data.</p>
-            <p>The LSTM wins on most metrics, so it is the default model in the app. XGBoost is kept as a second opinion, and the app shows whether the two agree on direction.</p>
+            <p>No model beats simply predicting a return of zero (Diebold–Mariano test), and none beats always guessing "up" on direction. XGBoost wins the head-to-head with the LSTM on most metrics, so it is the default model in the app; the LSTM is kept as a second opinion, and the app shows whether the two agree.</p>
           </div>
         </div>
       </div>

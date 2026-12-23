@@ -5,7 +5,5 @@ streamlit>=1.66.0,<2
 yfinance>=0.2.66,<2
 pandas>=2.2.3,<4
 numpy>=2.1.3,<3
-scikit-learn>=1.6.1,<2
-joblib>=1.4
-xgboost==3.4.1          # exact: models/xgboost_model.pkl was saved with this version
 matplotlib>=3.10.0,<4
+xgboost>=3.0,<4           # model saved as JSON, readable by any 3.x version

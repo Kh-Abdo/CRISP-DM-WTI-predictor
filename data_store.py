@@ -32,12 +32,33 @@ def _download(**kw):
     return df
 
 
-def clean(df):
-    """Keep WTI trading days only, then fill the macro gaps (other markets' holidays) forward."""
+FFILL_LIMIT = 3             # other markets' holidays: carry a value forward at most 3 sessions
+SESSION_END_NY = 17.5       # 17:30 New York time: after this, today's WTI session is complete
+
+
+def _completed_sessions(df, now=None):
+    """Drop today's row while the New York session is still open (a partial day the models never saw)."""
+    now = now or pd.Timestamp.now(tz="America/New_York")
+    today = pd.Timestamp(now.date())
+    if now.hour + now.minute / 60 < SESSION_END_NY:
+        return df[df.index < today]
+    return df[df.index <= today]
+
+
+def clean(df, now=None):
+    """Keep completed WTI trading days, fix impossible values, fill short macro gaps forward."""
     df = df.sort_index()
     df = df[~df.index.duplicated(keep="last")]
+    df = df.replace([np.inf, -np.inf], np.nan)
     df = df.dropna(subset=["WTI_Close", "WTI_High", "WTI_Low"])
-    df = df.replace([np.inf, -np.inf], np.nan).ffill().dropna()
+    df = _completed_sessions(df, now)
+    # OHLC sanity: the high/low must contain the open and the close
+    ohlc = df[["WTI_Open", "WTI_High", "WTI_Low", "WTI_Close"]]
+    df["WTI_High"] = ohlc.max(axis=1)
+    df["WTI_Low"]  = ohlc.min(axis=1)
+    # Zero volume is a missing value, not a day without trading
+    df["WTI_Volume"] = df["WTI_Volume"].mask(df["WTI_Volume"] <= 0)
+    df = df.ffill(limit=FFILL_LIMIT).dropna()
     return df
 
 

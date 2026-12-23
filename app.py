@@ -2,7 +2,9 @@
 import streamlit as st
 import pandas as pd
 import numpy as np
-import joblib, json, math
+import json, math
+import xgboost as xgb
+from features import build_features as v2_features
 import matplotlib.pyplot as plt
 import warnings
 warnings.filterwarnings("ignore")
@@ -21,15 +23,15 @@ def load_artifacts():
         art["features"] = json.load(f)
     with open(f"{MODELS_DIR}/eval_metrics.json") as f:
         art["eval"] = json.load(f)
-    art["xgb"]        = joblib.load(f"{MODELS_DIR}/xgboost_model.pkl")
-    art["xgb_scaler"] = joblib.load(f"{MODELS_DIR}/feature_scaler.pkl")
+    with open(f"{MODELS_DIR}/scalers.json") as f:
+        art["scalers"] = json.load(f)              # plain numbers: no pickles, no scikit-learn needed
+    art["xgb"] = xgb.XGBRegressor()
+    art["xgb"].load_model(f"{MODELS_DIR}/xgboost_model.json")
     art["lstm"], art["lstm_error"] = None, None
     try:
         # Plain-NumPy copy of models/lstm_model.keras: same weights, no TensorFlow needed.
         from lstm_numpy import NumpyLSTM
-        art["lstm"]          = NumpyLSTM(f"{MODELS_DIR}/lstm_weights.npz")
-        art["lstm_scaler_X"] = joblib.load(f"{MODELS_DIR}/lstm_scaler_X.pkl")
-        art["lstm_scaler_y"] = joblib.load(f"{MODELS_DIR}/lstm_scaler_y.pkl")
+        art["lstm"] = NumpyLSTM(f"{MODELS_DIR}/lstm_weights.npz")
     except Exception as e:
         art["lstm"], art["lstm_error"] = None, str(e)
     return art
@@ -37,7 +39,9 @@ def load_artifacts():
 art        = load_artifacts()
 FEATURES   = art["features"]
 EVAL       = art["eval"]
-LF         = EVAL.get("last_fold", {})
+LF         = EVAL.get("pooled", EVAL.get("last_fold", {}))     # pooled walk-forward results (all folds)
+BASE       = EVAL.get("pooled_baselines", {})
+SIG        = EVAL.get("pooled_significance", {})
 TIME_STEPS = int(EVAL.get("time_steps", 30))
 
 def is_num(v):
@@ -82,40 +86,10 @@ with st.spinner("Loading market data..."):
     df = fetch_data()
 st.sidebar.caption(f"Data: {len(df):,} trading days, {df.index.min():%Y} to {df.index.max():%d %b %Y}")
 
-# ── Feature engineering ──────────────────────────────────────
-def engineer_features(df):
-    d = df.copy()
-    exp1 = d["WTI_Close"].ewm(span=12, adjust=False).mean()
-    exp2 = d["WTI_Close"].ewm(span=26, adjust=False).mean()
-    d["MACD_Hist"] = (exp1 - exp2) - (exp1 - exp2).ewm(span=9, adjust=False).mean()
-    hl = d["WTI_High"] - d["WTI_Low"]
-    hc = abs(d["WTI_High"] - d["WTI_Close"].shift())
-    lc = abs(d["WTI_Low"]  - d["WTI_Close"].shift())
-    d["ATR_14"] = pd.concat([hl, hc, lc], axis=1).max(axis=1).rolling(14).mean()
-    rh = d["WTI_Close"].rolling(20).max()
-    rl = d["WTI_Close"].rolling(20).min()
-    d["Dist_Fib_50"] = (d["WTI_Close"] - (rh - (rh - rl) * 0.5)) / d["WTI_Close"]
-    d["SMA_10"] = d["WTI_Close"].rolling(10).mean()
-    d["SMA_50"] = d["WTI_Close"].rolling(50).mean()
-    d["Volatility_20"] = d["WTI_Close"].rolling(20).std()
-    delta = d["WTI_Close"].diff()
-    gain  = delta.where(delta > 0, 0).rolling(14).mean()
-    loss  = (-delta.where(delta < 0, 0)).rolling(14).mean()
-    d["RSI"] = 100 - (100 / (1 + gain / loss))
-    sma20 = d["WTI_Close"].rolling(20).mean()
-    std20 = d["WTI_Close"].rolling(20).std()
-    d["BB_Width"] = (2 * std20) / sma20
-    d["WTI_Gold_Ratio"] = d["WTI_Close"] / d["Gold_Close"].replace(0, float("nan"))
-    d["WTI_Ret_Lag1"] = d["WTI_Close"].pct_change().shift(1)
-    d["WTI_Ret_Lag2"] = d["WTI_Close"].pct_change().shift(2)
-    for col in ["WTI_Close", "DXY_Close", "SP500_Close", "Gold_Close", "VIX_Close"]:
-        d[f"{col}_Ret"] = (d[col] / d[col].shift(1)).apply(
-            lambda x: float("nan") if x <= 0 else math.log(x))
-    return d.dropna()
-
+# ── Feature engineering (v2: same code as training, see features.py) ─────
 @st.cache_data(ttl=3600, show_spinner=False)
 def build_features(df):            # cached, so moving a slider does not recompute 20+ years of features
-    return engineer_features(df)
+    return v2_features(df).dropna(subset=FEATURES)
 
 df_fe     = build_features(df)
 feat_hist = df_fe[FEATURES]          # raw (unscaled) feature history, most recent row last
@@ -125,13 +99,16 @@ def predict_next_return(model_name, hist, override=None):
     hist = hist.copy()
     if override is not None:                       # scenario: overwrite the latest row
         hist.iloc[-1, :] = [override[f] for f in FEATURES]
+    sc = art["scalers"]
     if model_name == "XGBoost":
-        x = pd.DataFrame(art["xgb_scaler"].transform(hist.tail(1)), columns=FEATURES)
+        mm = sc["xgb_minmax"]
+        x = (hist.tail(1).values - np.array(mm["min"])) / np.array(mm["range"])
         return float(art["xgb"].predict(x)[0])
-    seq    = hist.tail(TIME_STEPS).values
-    seq_sc = art["lstm_scaler_X"].transform(seq).reshape(1, TIME_STEPS, len(FEATURES))
-    p      = art["lstm"].predict(seq_sc, verbose=0).flatten()
-    return float(art["lstm_scaler_y"].inverse_transform(p.reshape(-1, 1))[0, 0])
+    ls  = sc["lstm"]
+    seq = (hist.tail(TIME_STEPS).values - np.array(ls["mean"])) / np.array(ls["std"])
+    seq = np.clip(seq, -ls["clip"], ls["clip"]).reshape(1, TIME_STEPS, len(FEATURES))
+    p   = float(art["lstm"].predict(seq, verbose=0).ravel()[0])
+    return p * ls["y_std"] + ls["y_mean"]
 
 def direction_label(r):
     return "📈 UP" if r > 0 else "📉 DOWN"
@@ -156,7 +133,7 @@ c3.metric("Predicted Log Return",  f"{pred_return * 100:.4f}%")
 c4.metric("Estimated Target Price", f"${target_price:.2f}")
 
 # ── Backtest metrics (selected model, delta vs the other) ────
-st.subheader(f"🧪 {MODEL_NAME} — Backtest Metrics (last walk-forward fold)")
+st.subheader(f"🧪 {MODEL_NAME} — Backtest Metrics (walk-forward, out-of-sample)")
 SPECS = [  # key, label, value formatter, delta formatter, lower-is-better
     ("mae",    "MAE",         lambda v: f"{v:.6f}",   lambda d: f"{d:+.6f}",        True),
     ("hit",    "Hit Ratio",   lambda v: f"{v:.2%}",   lambda d: f"{d * 100:+.2f} pts", False),
@@ -176,6 +153,16 @@ for col, (key, label, fv, fd, lower_better) in zip(mcols, SPECS):
     else:
         col.metric(label, fv(v))
 
+z, up, bh = BASE.get("Predict 0", {}), BASE.get("Always up", {}), BASE.get("Buy and hold", {})
+if z:
+    sig = SIG.get(MODEL_NAME, {})
+    st.caption(
+        f"Baselines on the same days: predict 0 → MAE {z['mae']:.6f}, R² {z['r2']:.4f}; "
+        f"always up → hit {up['hit']:.2%}; buy and hold → Sharpe {bh['sharpe']:.2f}. "
+        f"Hit ratio p-value vs 50%: {sig.get('hit_p', float('nan')):.2f}; "
+        f"Diebold-Mariano p-value vs predicting 0: {sig.get('dm_p', float('nan')):.2f} "
+        "(below 0.05 would mean a real edge). Sharpe is before costs.")
+
 # ── Other model + agreement ──────────────────────────────────
 if pred_other is not None:
     agree = (pred_return > 0) == (pred_other > 0)
@@ -184,21 +171,25 @@ if pred_other is not None:
                                               else "models **disagree** on direction."))
     (st.info if agree else st.warning)(msg)
 
-with st.expander("🆚 Model comparison table (all models, last fold)", expanded=False):
+with st.expander("🆚 Model comparison table (all models and baselines, walk-forward)", expanded=False):
     rows = {n: LF[n] for n in ["XGBoost", "LSTM", "SVR", "ARIMAX"] if n in LF}
+    rows.update({f"Baseline: {n}": v for n, v in BASE.items()})
     tbl = pd.DataFrame(rows).T.rename(columns={"mae": "MAE", "rmse": "RMSE", "r2": "R²",
                                                 "hit": "Hit Ratio", "sharpe": "Sharpe",
-                                                "max_dd": "Max DD"})
+                                                "max_dd": "Max DD", "sharpe_net": "Sharpe after costs",
+                                                "max_dd_net": "Max DD after costs"})
+    tbl = tbl.drop(columns=[c for c in ["n"] if c in tbl.columns]).astype(float)
     tbl.index.name = "Model"
     def hl(row):
         on = "background-color: #fff3cd; color: #000000" if row.name == MODEL_NAME else ""
         return [on] * len(row)
     st.dataframe(tbl.style.apply(hl, axis=1).format("{:.4f}", na_rep="n/a"))
     fig, ax = plt.subplots(figsize=(6, 2.6))
-    bars = ax.bar(tbl.index, tbl["MAE"].astype(float), color=[COLORS[m] for m in tbl.index])
-    for b, m in zip(bars, tbl.index):
+    mae = tbl["MAE"].dropna()
+    bars = ax.bar(mae.index.str.replace("Baseline: ", ""), mae, color=[COLORS.get(m, "gray") for m in mae.index])
+    for b, m in zip(bars, mae.index):
         b.set_alpha(1.0 if m == MODEL_NAME else 0.35)
-    ax.set_ylabel("MAE (last fold)"); ax.grid(True, alpha=0.3, axis="y")
+    ax.set_ylabel("MAE (walk-forward)"); ax.set_ylim(mae.min() * 0.95, mae.max() * 1.02); ax.grid(True, alpha=0.3, axis="y")
     st.pyplot(fig); plt.close(fig)
 st.markdown("---")
 
